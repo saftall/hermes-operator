@@ -322,6 +322,12 @@ func validateCommon(inst *hermesv1.HermesInstance) (admission.Warnings, error) {
 	if hpa.MinReplicas != nil && hpa.MaxReplicas != nil && *hpa.MinReplicas > *hpa.MaxReplicas {
 		return warns, fmt.Errorf("spec.availability.horizontalPodAutoscaler: MinReplicas > MaxReplicas")
 	}
+	if limit := resources.HPAMaxReplicas(inst); resources.IsHPAEnabled(inst) && limit > 1 {
+		warns = append(warns, fmt.Sprintf(
+			"spec.availability.horizontalPodAutoscaler.maxReplicas is %d, but all replicas mount the same ReadWriteOnce volume claim %q: a replica on another node can stay Pending, and this is not high availability",
+			limit, resources.PVCName(inst),
+		))
+	}
 
 	return warns, nil
 }
