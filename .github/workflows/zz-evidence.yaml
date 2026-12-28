@@ -1,0 +1,20 @@
+name: zz evidence
+on: {push: {branches: ["gen/**"]}}
+jobs:
+  evidence:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: "1.27.5" }
+      - uses: helm/kind-action@v1
+        with: { cluster_name: hermes-conformance, config: hack/kind-config.yaml }
+      - uses: azure/setup-helm@v5
+      - name: cert-manager and operator from this branch
+        run: |
+          helm repo add jetstack https://charts.jetstack.io && helm repo update >/dev/null
+          helm install cert-manager jetstack/cert-manager -n cert-manager --create-namespace --set crds.enabled=true --wait --timeout 5m >/dev/null
+          make conformance-install IMG=hermes-operator:dev
+      - name: evidence
+        run: bash .github/zz/evidence.sh
