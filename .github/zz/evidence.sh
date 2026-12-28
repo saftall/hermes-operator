@@ -44,6 +44,7 @@ YAML
 }
 S6=', {name: S6_KILL_GRACETIME, value: "110000"}'; G='availability: {terminationGracePeriodSeconds: 120}'
 { inst a-default "" ""; inst b-grace "$G" ""; inst c-grace-s6 "$G" "$S6"; } | tee /tmp/inst.yaml | kubectl apply --validate=strict -f -
+for i in a-default b-grace c-grace-s6; do until kubectl -n agents get sts $i >/dev/null 2>&1; do sleep 1; done; done
 for i in a-default b-grace c-grace-s6; do kubectl -n agents rollout status sts/$i --timeout=6m; done
 for i in a-default b-grace c-grace-s6; do echo "$i pod template grace: $(kubectl -n agents get sts $i -o jsonpath='{.spec.template.spec.terminationGracePeriodSeconds}')"; done
 one() {
