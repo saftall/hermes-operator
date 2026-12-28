@@ -1,0 +1,20 @@
+name: zz dev
+on: {push: {branches: ["gen/dev-**"]}}
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: "1.27.5" }
+      - run: make manifests generate sync-chart-crds sync-bundle-crds api-docs >/tmp/o 2>&1 || { tail -40 /tmp/o; exit 1; }
+      - run: git diff > /tmp/d; echo "GENDIFF $(gzip -9c /tmp/d | base64 -w0)"; git diff --stat
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: "1.27.5" }
+      - run: bash .github/zz/dev.sh
