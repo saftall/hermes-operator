@@ -297,7 +297,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `enabled` _boolean_ |  | false | Optional: \{\} <br /> |
 | `minReplicas` _integer_ | MinReplicas: default 1. | 1 | Minimum: 1 <br />Optional: \{\} <br /> |
-| `maxReplicas` _integer_ | MaxReplicas: default 5. All replicas mount the same ReadWriteOnce data<br />volume claim, so a replica on another node can stay Pending. | 5 | Minimum: 1 <br />Optional: \{\} <br /> |
+| `maxReplicas` _integer_ | MaxReplicas: default 5. | 5 | Minimum: 1 <br />Optional: \{\} <br /> |
 | `targetCPUUtilization` _integer_ | TargetCPUUtilization: default 80 (percent). | 80 | Maximum: 100 <br />Minimum: 1 <br />Optional: \{\} <br /> |
 | `targetMemoryUtilization` _integer_ | TargetMemoryUtilization: optional, when set adds a memory metric. |  | Maximum: 100 <br />Minimum: 1 <br />Optional: \{\} <br /> |
 | `behavior` _[HorizontalPodAutoscalerBehavior](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#horizontalpodautoscalerbehavior-v2-autoscaling)_ | Behavior is forwarded onto HPA's autoscaling/v2 behavior field.<br />Plan 6 conformance suite asserts the field is exposed; v1 forwards it raw. |  | Optional: \{\} <br /> |
@@ -420,7 +420,7 @@ _Appears in:_
 | --- | --- | --- | --- |
 | `image` _[ImageSpec](#imagespec)_ | Image selects the hermes-agent container image. |  | Optional: \{\} <br /> |
 | `config` _[ConfigSpec](#configspec)_ | Config is the YAML content of ~/.hermes/config.yaml, supplied inline,<br />from a referenced ConfigMap, or merged from both. |  | Optional: \{\} <br /> |
-| `workspace` _[WorkspaceSpec](#workspacespec)_ | Workspace seeds files and directories into ~/.hermes. |  | Optional: \{\} <br /> |
+| `workspace` _[WorkspaceSpec](#workspacespec)_ | Workspace seeds initial files and directories into ~/.hermes on first start. |  | Optional: \{\} <br /> |
 | `resources` _[ResourcesSpec](#resourcesspec)_ | Resources sets the agent container's CPU/memory requests + limits. |  | Optional: \{\} <br /> |
 | `security` _[SecuritySpec](#securityspec)_ | Security configures pod/container security contexts, RBAC, NetworkPolicy,<br />and the optional cluster CA bundle injection. |  | Optional: \{\} <br /> |
 | `storage` _[StorageSpec](#storagespec)_ | Storage controls the PVC backing ~/.hermes for this instance. |  | Optional: \{\} <br /> |
@@ -487,7 +487,7 @@ _Appears in:_
 | `addSkills` _[SelfConfigSkill](#selfconfigskill) array_ | AddSkills appends skills to the parent's .spec.skills. |  | MaxItems: 20 <br />Optional: \{\} <br /> |
 | `patchConfig` _[JSON](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#json-v1-apiextensions-k8s-io)_ | PatchConfig is a JSON merge patch (RFC 7396) applied to the agent's<br />runtime config at ~/.hermes/config.yaml. |  | Optional: \{\} <br /> |
 | `addEnvVars` _[SelfConfigEnvVar](#selfconfigenvvar) array_ | AddEnvVars appends environment variables to the parent's .spec.env. |  | MaxItems: 20 <br />Optional: \{\} <br /> |
-| `addWorkspaceFiles` _[SelfConfigWorkspaceFile](#selfconfigworkspacefile) array_ | AddWorkspaceFiles writes files into the workspace ConfigMap. A file that is<br />missing in ~/.hermes is added there at the next start of the agent. |  | MaxItems: 50 <br />Optional: \{\} <br /> |
+| `addWorkspaceFiles` _[SelfConfigWorkspaceFile](#selfconfigworkspacefile) array_ | AddWorkspaceFiles writes files into the workspace ConfigMap. |  | MaxItems: 50 <br />Optional: \{\} <br /> |
 | `addProfileSnapshot` _[SelfConfigProfileSnapshot](#selfconfigprofilesnapshot)_ | AddProfileSnapshot writes an opaque Honcho profile snapshot via a one-shot Job. |  | Optional: \{\} <br /> |
 
 
@@ -505,7 +505,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `repository` _string_ |  | ghcr.io/plastic-labs/honcho | Optional: \{\} <br /> |
-| `tag` _string_ |  | v3.9.0 | Optional: \{\} <br /> |
+| `tag` _string_ |  | 0.1.0 | Optional: \{\} <br /> |
 | `pullPolicy` _string_ |  | IfNotPresent | Enum: [Always IfNotPresent Never] <br />Optional: \{\} <br /> |
 
 
@@ -531,10 +531,7 @@ _Appears in:_
 
 
 
-HonchoSpec controls the Honcho companion Deployment: the API that the agent
-talks to, and the worker that builds the memory. Honcho keeps its data in a
-Postgres database with the pgvector extension. The operator does not run that
-database: set DB_CONNECTION_URI in env or envFrom.
+HonchoSpec controls the Honcho companion Deployment.
 
 
 
@@ -546,11 +543,8 @@ _Appears in:_
 | `enabled` _boolean_ |  | false | Optional: \{\} <br /> |
 | `image` _[HonchoImageSpec](#honchoimagespec)_ |  |  | Optional: \{\} <br /> |
 | `persistence` _[HonchoPersistenceSpec](#honchopersistencespec)_ |  |  | Optional: \{\} <br /> |
-| `resources` _[ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#resourcerequirements-v1-core)_ | Resources apply to each of the Honcho containers: the API, the worker and<br />the init container that prepares the database. |  | Optional: \{\} <br /> |
+| `resources` _[ResourceRequirements](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#resourcerequirements-v1-core)_ |  |  | Optional: \{\} <br /> |
 | `apiKeySecretRef` _[SecretKeySelector](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#secretkeyselector-v1-core)_ | APIKeySecretRef points at the Secret holding the Honcho API key. |  | Optional: \{\} <br /> |
-| `envFrom` _[EnvFromSource](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#envfromsource-v1-core) array_ | EnvFrom is a list of ConfigMap or Secret references whose entries become<br />environment variables of the Honcho containers. |  | Optional: \{\} <br /> |
-| `env` _[EnvVar](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#envvar-v1-core) array_ | Env is a list of environment variables for the Honcho containers, for<br />example DB_CONNECTION_URI and LLM_OPENAI_API_KEY from a Secret. |  | Optional: \{\} <br /> |
-| `additionalEgress` _[NetworkPolicyEgressRule](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#networkpolicyegressrule-v1-networking) array_ | AdditionalEgress is a list of egress rules appended verbatim to the<br />NetworkPolicy of Honcho, for example the one to the database. The policy<br />allows DNS and, under egressPolicy Open, TCP/443, like the one of the agent. |  | Optional: \{\} <br /> |
 
 
 #### ImageSpec
@@ -688,9 +682,7 @@ _Appears in:_
 
 
 
-MetricsSpec controls the metrics port of the instance. The agent has no
-/metrics endpoint of its own: a sidecar has to serve it on a container port
-named "metrics".
+MetricsSpec controls the agent's Prometheus metrics endpoint.
 
 
 
@@ -701,8 +693,8 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `enabled` _boolean_ |  | true | Optional: \{\} <br /> |
-| `port` _integer_ | Port of the Service for metrics. It targets the container port named<br />"metrics". | 9090 | Maximum: 65535 <br />Minimum: 1 <br />Optional: \{\} <br /> |
-| `secure` _boolean_ | Secure: when true, the ServiceMonitor scrapes over HTTPS. The container<br />behind the port has to serve HTTPS then. | false | Optional: \{\} <br /> |
+| `port` _integer_ | Port for the /metrics endpoint. | 9090 | Maximum: 65535 <br />Minimum: 1 <br />Optional: \{\} <br /> |
+| `secure` _boolean_ | Secure: when true, /metrics requires bearer-token auth and uses HTTPS.<br />The ServiceMonitor scheme/scrape settings must agree (lesson #435/#440). | false | Optional: \{\} <br /> |
 | `grafanaDashboard` _[GrafanaDashboardSpec](#grafanadashboardspec)_ | GrafanaDashboard configures auto-provisioned Grafana dashboard ConfigMaps<br />(operator overview + per-instance). When enabled, the operator emits<br />ConfigMaps labeled grafana_dashboard="1" so the Grafana sidecar provisioner<br />picks them up automatically. |  | Optional: \{\} <br /> |
 
 
@@ -866,7 +858,7 @@ _Appears in:_
 | `enabled` _boolean_ | Enabled: when true (the default), the operator creates a deny-all<br />NetworkPolicy plus selective allow rules (DNS + 443 egress + Service ingress<br />from the same namespace). | true | Optional: \{\} <br /> |
 | `allowDNS` _boolean_ | AllowDNS: emit the standard DNS egress rule (UDP+TCP 53 to any peer).<br />Default true. Disable only when CoreDNS is reachable via a different<br />transport (e.g. node-local DNS via hostNetwork). | true | Optional: \{\} <br /> |
 | `egressPolicy` _[EgressPolicy](#egresspolicy)_ | EgressPolicy selects the egress baseline. Open (the default when unset)<br />allows TCP/443 to any destination, which the agent relies on for model<br />APIs, chat gateways and the Tailscale control plane. Allowlist removes<br />that any-destination rule; only DNS, allowedEgressCIDRs, additionalEgress<br />and in-cluster sibling rules remain, so every external endpoint the agent<br />needs must be listed explicitly. When unset, inherits from<br />HermesClusterDefaults spec.security.networkPolicy.egressPolicy. |  | Enum: [Open Allowlist] <br />Optional: \{\} <br /> |
-| `allowedIngressNamespaces` _string array_ | AllowedIngressNamespaces is the set of additional namespaces (beyond the<br />instance's own) whose pods may connect to the agent's exposed ports. With<br />observability.serviceMonitor enabled they may also scrape the container<br />port named "metrics". |  | Optional: \{\} <br /> |
+| `allowedIngressNamespaces` _string array_ | AllowedIngressNamespaces is the set of additional namespaces (beyond the<br />instance's own) whose pods may connect to the agent's exposed ports. |  | Optional: \{\} <br /> |
 | `allowedIngressCIDRs` _string array_ | AllowedIngressCIDRs is the set of CIDRs that may connect to the agent's<br />exposed ports. |  | Optional: \{\} <br /> |
 | `allowedEgressCIDRs` _string array_ | AllowedEgressCIDRs is the set of CIDRs the agent may connect to in addition<br />to the operator-built defaults (DNS, plus TCP/443 under egressPolicy Open). |  | Optional: \{\} <br /> |
 | `additionalEgress` _[NetworkPolicyEgressRule](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#networkpolicyegressrule-v1-networking) array_ | AdditionalEgress is a list of user-supplied egress rules appended verbatim<br />to the generated NetworkPolicy. |  | Optional: \{\} <br /> |
@@ -886,7 +878,7 @@ _Appears in:_
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
 | `service` _[ServiceDefaults](#servicedefaults)_ |  |  | Optional: \{\} <br /> |
-| `networkPolicy` _[NetworkPolicyDefaults](#networkpolicydefaults)_ | NetworkPolicy is an alias of spec.security.networkPolicy. A field that is<br />set in both places is taken from spec.security.networkPolicy. |  | Optional: \{\} <br /> |
+| `networkPolicy` _[NetworkPolicyDefaults](#networkpolicydefaults)_ |  |  | Optional: \{\} <br /> |
 
 
 #### NetworkingSpec
@@ -1354,7 +1346,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `path` _string_ | Path is the relative path under ~/.hermes. It must not contain "..", and<br />not "__" either, which stands for "/". |  | MaxLength: 512 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._/-]+$` <br /> |
+| `path` _string_ | Path is the relative path under ~/.hermes/workspace/. |  | MaxLength: 512 <br />MinLength: 1 <br />Pattern: `^[A-Za-z0-9._/-]+$` <br /> |
 | `content` _string_ | Content is the literal file body. |  | Optional: \{\} <br /> |
 | `contentFrom` _[SelfConfigKeySelector](#selfconfigkeyselector)_ | ContentFrom reads the file body from a Secret key. |  | Optional: \{\} <br /> |
 
@@ -1659,7 +1651,7 @@ _Appears in:_
 
 
 WorkspaceFile is a single seeded file. Nested paths are allowed; the workspace
-ConfigMap encodes them with "__" separators.
+ConfigMap encodes them with "__" separators (decoded by runtime-init).
 
 
 
@@ -1668,7 +1660,7 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `path` _string_ | Path is the relative path under ~/.hermes (e.g. "notes/finance/2026.md").<br />It must not contain "..", and not "__" either, which stands for "/". |  | MaxLength: 4096 <br />MinLength: 1 <br />Pattern: `^[^/].*[^/]$\|^[^/]$` <br /> |
+| `path` _string_ | Path is the relative path under ~/.hermes (e.g. "notes/finance/2026.md"). |  | MaxLength: 4096 <br />MinLength: 1 <br />Pattern: `^[^/].*[^/]$\|^[^/]$` <br /> |
 | `content` _string_ | Content is the UTF-8 body. Binary content must be base64-encoded by the<br />caller and decoded by the bootstrap step (out of scope of v1 schema). |  | MaxLength: 1048576 <br /> |
 
 
@@ -1676,12 +1668,11 @@ _Appears in:_
 
 
 
-WorkspaceSpec seeds files and directories into ~/.hermes. An init container
-adds what is missing at every start and never changes what is already there.
-Path values support arbitrary nested directories ("a/b/c.md" is fine); the
-workspace ConfigMap encodes nested paths using "__" as the separator so a
-single-level ConfigMap data map can express them, and the init container
-decodes the keys back to filesystem paths.
+WorkspaceSpec seeds initial files and directories into ~/.hermes on first
+start. Path values support arbitrary nested directories ("a/b/c.md" is fine);
+the workspace ConfigMap encodes nested paths using "__" as the separator so a
+single-level ConfigMap data map can express them: Plan 3's runtime-init
+container decodes the keys back to filesystem paths before invoking the agent.
 
 Lesson from openclaw #482: do not constrain Path to a single segment; that
 caused users to flatten their notes into hash-separated filenames.
@@ -1693,9 +1684,9 @@ _Appears in:_
 
 | Field | Description | Default | Validation |
 | --- | --- | --- | --- |
-| `initialFiles` _[WorkspaceFile](#workspacefile) array_ | InitialFiles is the list of files to seed. A file that already exists on<br />the volume is kept, also when its content differs.<br />SSA list-map key is "path" so HermesSelfConfig (Plan 4) can patch entries<br />in place without replacing the whole slice. |  | Optional: \{\} <br /> |
-| `initialDirs` _string array_ | InitialDirs is the list of directories to create if they are missing. |  | Optional: \{\} <br /> |
-| `configMapRef` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#localobjectreference-v1-core)_ | ConfigMapRef references a user-owned ConfigMap in the same namespace whose<br />data is seeded too. "__" in a key stands for "/". InitialFiles win on conflict. |  | Optional: \{\} <br /> |
+| `initialFiles` _[WorkspaceFile](#workspacefile) array_ | InitialFiles is the list of files to seed.<br />SSA list-map key is "path" so HermesSelfConfig (Plan 4) can patch entries<br />in place without replacing the whole slice. |  | Optional: \{\} <br /> |
+| `initialDirs` _string array_ | InitialDirs is the list of directories to mkdir -p on first start. |  | Optional: \{\} <br /> |
+| `configMapRef` _[LocalObjectReference](https://kubernetes.io/docs/reference/generated/kubernetes-api/v1.31/#localobjectreference-v1-core)_ | ConfigMapRef references a user-owned ConfigMap whose entries are merged<br />onto InitialFiles (operator-managed entries win on conflict). |  | Optional: \{\} <br /> |
 | `bootstrap` _[WorkspaceBootstrap](#workspacebootstrap)_ | Bootstrap controls the optional one-shot bootstrap script that hermes-agent<br />runs on first start (e.g. `hermes onboard`). Default disabled. |  | Optional: \{\} <br /> |
 
 

@@ -83,6 +83,9 @@ func (a *AutoUpdateReconciler) Reconcile(ctx context.Context, inst *hermesv1.Her
 	if repo == "" {
 		repo = inst.Spec.Image.Repository
 	}
+	if repo == "" {
+		repo = resources.DefaultAgentRepository
+	}
 	tags, err := a.Registry.ListTags(ctx, repo)
 	if err != nil {
 		a.Recorder.Eventf(inst, corev1.EventTypeWarning, "AutoUpdateListTagsFailed",

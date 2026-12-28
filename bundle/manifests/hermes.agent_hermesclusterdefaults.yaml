@@ -87,9 +87,8 @@ spec:
                 description: Networking defaults Service kind + NetworkPolicy enablement.
                 properties:
                   networkPolicy:
-                    description: |-
-                      NetworkPolicy is an alias of spec.security.networkPolicy. A field that is
-                      set in both places is taken from spec.security.networkPolicy.
+                    description: NetworkPolicyDefaults defaults whether per-instance
+                      NetworkPolicies are created.
                     properties:
                       allowDNS:
                         type: boolean
@@ -144,10 +143,8 @@ spec:
                         type: string
                     type: object
                   metrics:
-                    description: |-
-                      MetricsSpec controls the metrics port of the instance. The agent has no
-                      /metrics endpoint of its own: a sidecar has to serve it on a container port
-                      named "metrics".
+                    description: MetricsSpec controls the agent's Prometheus metrics
+                      endpoint.
                     properties:
                       enabled:
                         default: true
@@ -178,9 +175,7 @@ spec:
                         type: object
                       port:
                         default: 9090
-                        description: |-
-                          Port of the Service for metrics. It targets the container port named
-                          "metrics".
+                        description: Port for the /metrics endpoint.
                         format: int32
                         maximum: 65535
                         minimum: 1
@@ -188,8 +183,8 @@ spec:
                       secure:
                         default: false
                         description: |-
-                          Secure: when true, the ServiceMonitor scrapes over HTTPS. The container
-                          behind the port has to serve HTTPS then.
+                          Secure: when true, /metrics requires bearer-token auth and uses HTTPS.
+                          The ServiceMonitor scheme/scrape settings must agree (lesson #435/#440).
                         type: boolean
                     type: object
                   prometheusRule:
