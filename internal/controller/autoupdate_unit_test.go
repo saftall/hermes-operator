@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
@@ -20,6 +21,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	hermesv1 "github.com/paperclipinc/hermes-operator/api/v1"
+	"github.com/paperclipinc/hermes-operator/internal/oci"
 	"github.com/paperclipinc/hermes-operator/internal/resources"
 )
 
@@ -40,6 +42,28 @@ func TestIsNewer(t *testing.T) {
 	assert.False(t, isNewer("v1.0.0", "v1.0.0"))
 	assert.False(t, isNewer("v1.9.0", "v2.0.0"), "a channel below the running version must not downgrade")
 	assert.True(t, isNewer("v1.0.0", "nightly"))
+}
+
+// Without the defaulting webhook, an instance can be stored without a repository.
+func TestAutoUpdateChecksTheDefaultRepository(t *testing.T) {
+	scheme := runtime.NewScheme()
+	require.NoError(t, clientgoscheme.AddToScheme(scheme))
+	require.NoError(t, hermesv1.AddToScheme(scheme))
+	inst := &hermesv1.HermesInstance{ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "agents"}}
+	inst.Spec.Image.Tag = "v1.0.0"
+	inst.Spec.AutoUpdate.Enabled = true
+	registry := oci.NewFake()
+	registry.SetTags(resources.DefaultAgentRepository, []string{"v1.0.0"})
+	c := fake.NewClientBuilder().WithScheme(scheme).WithObjects(inst).WithStatusSubresource(inst).Build()
+	a := &AutoUpdateReconciler{Client: c, Recorder: record.NewFakeRecorder(1), Registry: registry}
+
+	require.NoError(t, c.Get(t.Context(), client.ObjectKeyFromObject(inst), inst))
+	_, err := a.Reconcile(t.Context(), inst)
+	require.NoError(t, err)
+
+	cond := meta.FindStatusCondition(inst.Status.Conditions, hermesv1.ConditionAutoUpdated)
+	require.NotNil(t, cond)
+	assert.Equal(t, "UpToDate", cond.Reason)
 }
 
 func TestRemoveFailedPods(t *testing.T) {
