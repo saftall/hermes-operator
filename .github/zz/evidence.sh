@@ -23,7 +23,11 @@ class H(http.server.BaseHTTPRequestHandler):
         except Exception as e: print("LLM client gone:", type(e).__name__, flush=True)
 http.server.ThreadingHTTPServer(("127.0.0.1", 9000), H).serve_forever()
 PY
-kubectl create ns agents; kubectl -n agents create configmap stub --from-file=stub.py=/tmp/stub.py
+kubectl -n hermes-system get deploy; kubectl -n hermes-system wait deploy --all --for=condition=Available --timeout=3m
+kubectl create ns agents
+probe='{"apiVersion":"hermes.agent/v1","kind":"HermesInstance","metadata":{"name":"probe","namespace":"agents"},"spec":{"image":{"tag":"v0.16.0"}}}'
+for n in $(seq 60); do echo "$probe" | kubectl create --dry-run=server -f - >/dev/null 2>/tmp/probe.err && break; sleep 2; done; echo "webhook answers after $n tries"
+kubectl -n agents create configmap stub --from-file=stub.py=/tmp/stub.py
 inst() { # name, availability yaml, extra env yaml
 cat <<YAML
 ---
