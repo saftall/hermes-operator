@@ -269,7 +269,7 @@ Controls emission of a default `PrometheusRule` with hermes-agent alerts (HighRe
 
 ### spec.availability
 
-Bundles PodDisruptionBudget, HorizontalPodAutoscaler, and topology-spread constraints.
+Bundles PodDisruptionBudget, HorizontalPodAutoscaler, topology-spread constraints, and the pod termination grace period.
 
 #### spec.availability.podDisruptionBudget
 
@@ -281,11 +281,13 @@ Bundles PodDisruptionBudget, HorizontalPodAutoscaler, and topology-spread constr
 
 #### spec.availability.horizontalPodAutoscaler
 
+All replicas mount the same data PVC (`<instance>-data`), and its access mode is `ReadWriteOnce`. With most storage classes only the node that has the volume attached can run them, and a replica on another node stays `Pending`. The autoscaler adds capacity on one node. It does not make the agent highly available. The webhook warns when `maxReplicas` is above 1.
+
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `spec.availability.horizontalPodAutoscaler.enabled` | `*bool` | `false` | When true, the operator creates a HorizontalPodAutoscaler. |
 | `spec.availability.horizontalPodAutoscaler.minReplicas` | `*int32` | `1` | Minimum replica count (minimum value: 1). |
-| `spec.availability.horizontalPodAutoscaler.maxReplicas` | `*int32` | `5` | Maximum replica count (minimum value: 1). |
+| `spec.availability.horizontalPodAutoscaler.maxReplicas` | `*int32` | `5` | Maximum replica count (minimum value: 1). Above 1, all replicas share one `ReadWriteOnce` PVC, see above. |
 | `spec.availability.horizontalPodAutoscaler.targetCPUUtilization` | `*int32` | `80` | Target CPU utilization percentage (1-100). The HPA metric target type is set explicitly to `Utilization`. |
 | `spec.availability.horizontalPodAutoscaler.targetMemoryUtilization` | `*int32` | `nil` (disabled) | Target memory utilization percentage (1-100). When set, adds a memory-based HPA metric alongside the CPU metric. |
 | `spec.availability.horizontalPodAutoscaler.behavior` | `*autoscalingv2.HorizontalPodAutoscalerBehavior` | `nil` | Forwarded verbatim to the HPA `spec.behavior` field for fine-grained scale-up/scale-down control. |
@@ -295,6 +297,25 @@ Bundles PodDisruptionBudget, HorizontalPodAutoscaler, and topology-spread constr
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `spec.availability.topologySpreadConstraints` | `[]corev1.TopologySpreadConstraint` | `[]` | List of topology-spread constraints applied to the agent pod. Forwarded verbatim to the StatefulSet pod template. |
+
+#### spec.availability.terminationGracePeriodSeconds
+
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `spec.availability.terminationGracePeriodSeconds` | `*int64` | `nil` (rendered as `30`) | Seconds the kubelet waits between SIGTERM and SIGKILL when the agent pod is deleted (rollout, drain, eviction, manual delete). Minimum `0`. An explicit value is used as written. Independent of `spec.probes.*.terminationGracePeriodSeconds`, which only applies to restarts triggered by that probe. Changing it changes the pod template, so it rolls the pod once. |
+
+The agent image runs under s6-overlay, which has its own, shorter limit: about 3 seconds after SIGTERM it kills whatever is still running, however long the pod grace is. To let an in-flight run finish, raise both, and keep `S6_KILL_GRACETIME` (milliseconds) a few seconds below the pod grace:
+
+```yaml
+spec:
+  availability:
+    terminationGracePeriodSeconds: 120
+  env:
+    - name: S6_KILL_GRACETIME
+      value: "110000"
+```
+
+The agent waits up to `agent.restart_drain_timeout` (180 seconds by default in v0.16.0) for running work. Set it in `spec.config.raw` below `S6_KILL_GRACETIME` if you want the agent to interrupt and save long runs itself. A pod can use the whole window on every rollout, so pick a value you can wait for.
 
 ### spec.probes
 
@@ -405,7 +426,7 @@ Multi-platform messaging gateway bindings. Every platform is opt-in; tokens are 
 |---|---|---|---|
 | `enabled` | *bool | `false` | Toggle. Enabling requires `botTokenSecretRef`. |
 | `botTokenSecretRef` | SecretKeySelector | nil | Bot API token. Surfaced as `TELEGRAM_BOT_TOKEN`. |
-| `allowedUserIDs` | []int64 | `[]` | Allow-list of Telegram user IDs. Surfaced as `TELEGRAM_ALLOWED_USER_IDS` (comma-separated). |
+| `allowedUserIDs` | []int64 | `[]` | Allow-list of Telegram user IDs. Surfaced as `TELEGRAM_ALLOWED_USERS` (comma-separated). The agent refuses everyone who is not listed or paired. |
 | `webhookURL` | string | `""` | Public HTTPS URL to register with Telegram. Empty = long-poll. |
 
 #### `spec.gateways.discord`
@@ -431,15 +452,15 @@ Multi-platform messaging gateway bindings. Every platform is opt-in; tokens are 
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `enabled` | *bool | `false` | Toggle. Enabling requires `providerSecretRef`. |
-| `providerSecretRef` | SecretKeySelector | nil | Provider credentials. The whole Secret is mounted as env with prefix `WHATSAPP_`. |
+| `providerSecretRef` | SecretKeySelector | nil | Provider credentials. The whole Secret is mounted as env with prefix `WHATSAPP_`, so for the Meta Cloud API name the keys `CLOUD_ACCESS_TOKEN` and `CLOUD_PHONE_NUMBER_ID`. |
 
 #### `spec.gateways.signal`
 
 | Field | Type | Default | Description |
 |---|---|---|---|
 | `enabled` | *bool | `false` | Toggle. Enabling requires both `phoneNumberSecretRef` and `authTokenSecretRef`. |
-| `phoneNumberSecretRef` | SecretKeySelector | nil | Registered phone number. Surfaced as `SIGNAL_PHONE_NUMBER`. |
-| `authTokenSecretRef` | SecretKeySelector | nil | Auth token for signal-cli-rest-api. Surfaced as `SIGNAL_AUTH_TOKEN`. |
+| `phoneNumberSecretRef` | SecretKeySelector | nil | Registered phone number. Surfaced as `SIGNAL_ACCOUNT`. The agent also needs `SIGNAL_HTTP_URL`, set through `spec.env`. |
+| `authTokenSecretRef` | SecretKeySelector | nil | Required, but hermes-agent does not read it. Surfaced as `SIGNAL_AUTH_TOKEN`. |
 
 ### `spec.profileStore`
 

@@ -36,7 +36,7 @@ func TestValidator_RuntimeSetWarnsDeprecated(t *testing.T) {
 		Spec: hermesv1.HermesInstanceSpec{
 			Image:   hermesv1.ImageSpec{Repository: "x"},
 			Storage: hermesv1.StorageSpec{Persistence: hermesv1.PersistenceSpec{Size: "1Gi"}},
-			Runtime: hermesv1.RuntimeSpec{Python: "3.11"}, // any non-zero value
+			Runtime: hermesv1.RuntimeSpec{Python: "3.12"}, // any value that is not a schema default
 		},
 	}
 	warns, err := v.ValidateCreate(context.Background(), inst)
@@ -65,6 +65,45 @@ func TestValidator_NoRuntimeNoDeprecationWarning(t *testing.T) {
 	for _, w := range warns {
 		assert.NotContains(t, w, "spec.runtime is deprecated",
 			"unset spec.runtime must not warn")
+	}
+}
+
+func TestValidator_RuntimeSchemaDefaultsDoNotWarn(t *testing.T) {
+	t.Parallel()
+	// What the API server stores for an instance without spec.runtime once the
+	// defaulting webhook has changed it.
+	defaulted := func() hermesv1.RuntimeSpec {
+		return hermesv1.RuntimeSpec{
+			Python:  "3.11",
+			UV:      hermesv1.UVSpec{Enabled: Ptr(true)},
+			FFmpeg:  hermesv1.FFmpegSpec{Enabled: Ptr(true)},
+			Ripgrep: hermesv1.RipgrepSpec{Enabled: Ptr(true)},
+		}
+	}
+	cases := map[string]struct {
+		change func(*hermesv1.RuntimeSpec)
+		warns  bool
+	}{
+		"only schema defaults": {func(*hermesv1.RuntimeSpec) {}, false},
+		"ffmpeg disabled":      {func(r *hermesv1.RuntimeSpec) { r.FFmpeg.Enabled = Ptr(false) }, true},
+		"extra packages":       {func(r *hermesv1.RuntimeSpec) { r.ExtraPipPackages = []string{"httpx"} }, true},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inst := &hermesv1.HermesInstance{
+				ObjectMeta: metav1.ObjectMeta{Name: "demo"},
+				Spec: hermesv1.HermesInstanceSpec{
+					Image:   hermesv1.ImageSpec{Repository: "x"},
+					Storage: hermesv1.StorageSpec{Persistence: hermesv1.PersistenceSpec{Size: "1Gi"}},
+					Runtime: defaulted(),
+				},
+			}
+			tc.change(&inst.Spec.Runtime)
+			warns, err := (&HermesInstanceValidator{}).ValidateCreate(context.Background(), inst)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.warns, strings.Contains(strings.Join(warns, " "), "spec.runtime is deprecated"), "warnings: %v", warns)
+		})
 	}
 }
 
@@ -491,4 +530,41 @@ func TestValidateMigrationSourceExactlyOne(t *testing.T) {
 		},
 	}
 	assert.Empty(t, validateMigrationSourceExactlyOne(one))
+}
+
+func TestValidator_AutoscalerWarnsAboutTheSharedVolume(t *testing.T) {
+	t.Parallel()
+	const warning = "ReadWriteOnce volume claim \"demo-data\""
+	for name, tc := range map[string]struct {
+		hpa  hermesv1.HPASpec
+		want bool
+	}{
+		"not set":                {hermesv1.HPASpec{}, false},
+		"disabled":               {hermesv1.HPASpec{Enabled: Ptr(false), MaxReplicas: Ptr(int32(5))}, false},
+		"one replica":            {hermesv1.HPASpec{Enabled: Ptr(true), MaxReplicas: Ptr(int32(1))}, false},
+		"two replicas":           {hermesv1.HPASpec{Enabled: Ptr(true), MaxReplicas: Ptr(int32(2))}, true},
+		"maxReplicas left to us": {hermesv1.HPASpec{Enabled: Ptr(true)}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			inst := &hermesv1.HermesInstance{
+				ObjectMeta: metav1.ObjectMeta{Name: "demo", Namespace: "agents"},
+				Spec: hermesv1.HermesInstanceSpec{
+					Image:        hermesv1.ImageSpec{Repository: "x"},
+					Storage:      hermesv1.StorageSpec{Persistence: hermesv1.PersistenceSpec{Size: "1Gi"}},
+					Availability: hermesv1.AvailabilitySpec{HorizontalPodAutoscaler: tc.hpa},
+				},
+			}
+			v := &HermesInstanceValidator{}
+			created, err := v.ValidateCreate(t.Context(), inst)
+			assert.NoError(t, err)
+			updated, err := v.ValidateUpdate(t.Context(), inst.DeepCopy(), inst)
+			assert.NoError(t, err)
+			for _, warns := range [][]string{created, updated} {
+				all := strings.Join(warns, "\n")
+				assert.Equal(t, tc.want, strings.Contains(all, warning), all)
+				assert.Less(t, len(all), 256, "the API server cuts longer warnings")
+			}
+		})
+	}
 }
